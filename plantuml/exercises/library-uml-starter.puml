@@ -19,6 +19,31 @@ hide empty members
 '   Interface <|.. Class    ' realization:    Class implements Interface
 ' (Putting the parent/interface on the LEFT of the arrow keeps it on top, which
 '  is the convention used in these notes.)
+'
+' Design decisions:
+' - Not every item can be borrowed, so borrowing lives in a Borrowable interface
+'   that only Book and DVD realize. ReferenceItem is an Item that does not
+'   realize Borrowable, so it has no borrow() at all.
+' - Book and DVD differ only in their loan period (21 vs 7 days). That value is
+'   a field supplied by each subclass (via getLoanPeriodDays), not separate
+'   borrowing logic.
+' - Member and Librarian are both people known to the library, so they share an
+'   abstract LibraryUser supertype holding the common name.
+' - A Hold links a Member to a Borrowable item. The item keeps its queue of holds
+'   (it still exists and is easy to find when it is returned), and the member
+'   keeps the holds they have placed.
+'
+' Question 2 (walk-through: a member places a hold on an item on loan):
+'   1. Member.placeHold(item) is called by the logged-in member.
+'   2. Member asks item.isOnLoan(); only an on-loan Borrowable accepts a hold.
+'   3. A new Hold(member, item) is created.
+'   4. item.addHold(hold) queues it; the member also records it in its holds.
+' Who knows whether an item is on loan?
+'   - The Borrowable item itself (borrower field): simple, one lookup, but the
+'     item now carries loan state.
+'   - A separate Loan record / Catalogue that tracks active loans: keeps loan
+'     history and items stay simple, but every check needs a search.
+'   This diagram chooses the item itself.
 
 abstract class Item {
   - title : String
@@ -27,19 +52,88 @@ abstract class Item {
   + getCatalogueNumber() : String
 }
 
-' TODO: add boxes for Book and DVD. What differs between them — a whole class,
-'       or just the value of a loan-period field?
+interface Borrowable {
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+  + borrow(member : Member) : void
+  + returnItem() : void
+  + addHold(hold : Hold) : void
+}
 
-' TODO: reference-only items cannot be borrowed at all. Decide how to say that
-'       in the diagram: a subclass, or an interface (e.g. "Borrowable") that
-'       only some items realize?
+class Book {
+  - {static} LOAN_PERIOD_DAYS : int = 21
+  - borrower : Member
+  - holds : List<Hold>
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+  + borrow(member : Member) : void
+  + returnItem() : void
+  + addHold(hold : Hold) : void
+}
 
-' TODO: add Member and Librarian. What do they have in common? Add the common
-'       supertype if you think one is warranted.
+class DVD {
+  - {static} LOAN_PERIOD_DAYS : int = 7
+  - borrower : Member
+  - holds : List<Hold>
+  + getLoanPeriodDays() : int
+  + isOnLoan() : boolean
+  + borrow(member : Member) : void
+  + returnItem() : void
+  + addHold(hold : Hold) : void
+}
 
-' TODO: add whatever represents a hold, and connect it to the classes that need
-'       to know about it.
+class ReferenceItem {
+}
 
-' TODO: add the arrows between all of your types.
+abstract class LibraryUser {
+  - name : String
+  + getName() : String
+}
+
+class Member {
+  - memberNumber : String
+  - lateFee : double
+  - holds : List<Hold>
+  + logIn(memberNumber : String) : boolean
+  + placeHold(item : Borrowable) : Hold
+  + getLateFee() : double
+  + waiveLateFee() : void
+}
+
+class Librarian {
+  + addItem(catalogue : Catalogue, item : Item) : void
+  + waiveLateFee(member : Member) : void
+}
+
+class Hold {
+  - member : Member
+  - item : Borrowable
+  + getMember() : Member
+  + getItem() : Borrowable
+}
+
+class Catalogue {
+  - items : List<Item>
+  + addItem(item : Item) : void
+  + findByCatalogueNumber(catalogueNumber : String) : Item
+}
+
+' Item hierarchy
+Item <|-- Book
+Item <|-- DVD
+Item <|-- ReferenceItem
+Borrowable <|.. Book
+Borrowable <|.. DVD
+
+' People
+LibraryUser <|-- Member
+LibraryUser <|-- Librarian
+
+' Associations
+Catalogue "1" o-- "*" Item : contains
+Member "1" -- "*" Hold : places
+Hold "*" --> "1" Borrowable : on
+Librarian ..> Catalogue : adds items to
+Librarian ..> Member : waives late fee of
 
 @enduml
